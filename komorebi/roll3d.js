@@ -48,10 +48,11 @@ const clamp01 = v => Math.max(0, Math.min(1, v));
 function texSalmon() {
   const n = makeNoise(3);
   return pixels(512, 320, (u, v) => {
-    const bend = Math.sin(v * 3.1 + 0.6) * 0.09 + fbm(n, u * 3, v * 3) * 0.05;
-    const band = Math.abs(Math.sin((u + bend) * Math.PI * 7.5));
-    const fat = Math.pow(1 - band, 9) * 0.85;
-    const base = mixc([232, 104, 52], [246, 140, 84], fbm(n, u * 6, v * 6));
+    const bend = Math.sin(v * 3.1 + 0.6) * 0.11 + fbm(n, u * 3, v * 3) * 0.06;
+    const band = Math.abs(Math.sin((u + bend) * Math.PI * 6.5));
+    const fat = Math.pow(1 - band, 6) * 0.8;
+    let base = mixc([228, 98, 46], [248, 136, 78], fbm(n, u * 6, v * 6));
+    base = mixc(base, [250, 176, 130], clamp01((v - .78) / .22) * .6);
     const c = mixc(base, [252, 214, 188], fat);
     const k = 0.92 + fbm(n, u * 40, v * 40, 2) * 0.16;
     return [c[0] * k, c[1] * k, c[2] * k];
@@ -63,7 +64,7 @@ function texTuna() {
   return pixels(512, 320, (u, v) => {
     const r = Math.hypot((u - .2) * 1.4, (v - 1.1));
     const ring = Math.pow(1 - Math.abs(Math.sin((r + fbm(n, u * 3, v * 3) * .15) * Math.PI * 9)), 14) * .35;
-    const base = mixc([92, 14, 16], [124, 26, 24], fbm(n, u * 5, v * 5));
+    const base = mixc([98, 20, 12], [128, 32, 18], fbm(n, u * 5, v * 5));
     const c = mixc(base, [160, 76, 72], ring);
     const k = 0.9 + fbm(n, u * 50, v * 50, 2) * 0.2;
     return [c[0] * k, c[1] * k, c[2] * k];
@@ -179,10 +180,10 @@ function cutPiece(shape, depth, mat, bevel = .012) {
 /* ---------------- the scene ---------------- */
 export function createRollScene(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 700 ? 1.75 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = .92;
+  renderer.toneMappingExposure = .95;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
@@ -190,23 +191,27 @@ export function createRollScene(container) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0d0a07);
-  scene.fog = new THREE.Fog(0x0d0a07, 14, 26);
+  scene.fog = new THREE.Fog(0x0d0a07, 17, 30);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.02).texture;
 
   const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 100);
   const target = new THREE.Vector3(0, 0.9, 0);
   let az = -0.22, el = 0.28, dist = 15, tAz = az, tEl = el, tDist = dist;
 
   // lights: warm low sun from the left like the window light in the photos
-  const hemi = new THREE.HemisphereLight(0xfff1dc, 0x2a1a10, 0.55); scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffdcae, 3.1);
+  const hemi = new THREE.HemisphereLight(0xfff1dc, 0x2a1a10, 0.35); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xffd6a4, 2.4);
   sun.position.set(-6, 7.5, 4.5); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -6; sun.shadow.camera.right = 6; sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -6;
   sun.shadow.camera.near = 1; sun.shadow.camera.far = 25; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4;
   scene.add(sun);
   const rim = new THREE.DirectionalLight(0xbfd4ff, 0.6); rim.position.set(5, 4, -6); scene.add(rim);
-  const front = new THREE.PointLight(0xffe6c8, 6, 14, 2); front.position.set(1.5, 3.2, 6); scene.add(front);
+  const front = new THREE.PointLight(0xffe6c8, 5, 14, 2); front.position.set(1.5, 3.2, 6); scene.add(front);
+  // overhead spot: a soft pool of light on the plate, like a restaurant pendant
+  const spot = new THREE.SpotLight(0xffe2b8, 120, 18, .42, .95, 1.6); spot.position.set(-1.2, 9, 3); spot.target.position.set(0, .5, 0); scene.add(spot, spot.target);
+  // low kicker from behind-right gives the rice its sparkle and edges the fish
+  const kick = new THREE.SpotLight(0xfff2e0, 40, 14, .5, .8, 1.5); kick.position.set(5, 2.4, -5); kick.target.position.set(0, .8, 0); scene.add(kick, kick.target);
 
   const loader = new THREE.TextureLoader();
   const load = (url, repeat) => { const t = loader.load(url, () => requestRender()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; } return t; };
@@ -237,22 +242,40 @@ export function createRollScene(container) {
   // planar UVs for the bump on the lathe
   { const p = plateGeo.attributes.position, uv = plateGeo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 10 + .5, p.getZ(i) / 10 + .5); uv.needsUpdate = true; }
 
+  /* ---- table props ---- */
+  {
+    const lacquer = new THREE.MeshPhysicalMaterial({ color: 0x141110, roughness: .25, clearcoat: 1, clearcoatRoughness: .1 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0xc9a35e, roughness: .28, metalness: 1 });
+    const props = new THREE.Group(); props.position.set(3.4, 0, 4.4); props.rotation.y = -.55; scene.add(props);
+    const rest = new THREE.Mesh(new THREE.BoxGeometry(.5, .16, .22, 1, 1, 1), brass); rest.position.set(.9, -.09, 0); rest.castShadow = rest.receiveShadow = true; props.add(rest);
+    [-.11, .11].forEach((z, i) => {
+      const g = new THREE.CylinderGeometry(.028, .055, 4.6, 16); g.rotateZ(Math.PI / 2);
+      const c = new THREE.Mesh(g, lacquer); c.position.set(-.9 + i * .05, .04, z); c.rotation.y = i ? .035 : -.02; c.rotation.z = .045; c.castShadow = c.receiveShadow = true; props.add(c);
+    });
+    // soy dish, back right, catching a highlight
+    const dishMat = new THREE.MeshPhysicalMaterial({ color: 0x0f0e0d, roughness: .35, clearcoat: .8 });
+    const dp = [new THREE.Vector2(0, -.17), new THREE.Vector2(.55, -.17), new THREE.Vector2(.82, .02), new THREE.Vector2(.86, .1), new THREE.Vector2(.8, .1), new THREE.Vector2(.7, -.02), new THREE.Vector2(0, -.06)];
+    const dish = new THREE.Mesh(new THREE.LatheGeometry(dp, 64), dishMat); dish.position.set(4.6, 0, -3.6); dish.castShadow = dish.receiveShadow = true; scene.add(dish);
+    const soy = new THREE.Mesh(new THREE.CircleGeometry(.7, 48), new THREE.MeshPhysicalMaterial({ color: 0x1a0702, roughness: .02, clearcoat: 1, clearcoatRoughness: 0 }));
+    soy.rotation.x = -Math.PI / 2; soy.position.set(4.6, -.02, -3.6); scene.add(soy);
+  }
+
   /* ---- materials ---- */
   const RICE = {
-    bianco: { grain: 0xe9e4da, body: 0xcfc6b6, rough: .3 },
+    bianco: { grain: 0xf2ede3, body: 0xc9bfae, rough: .24 },
     venere: { grain: 0x2e1f2d, body: 0x150d14, rough: .3 },
     integrale: { grain: 0xc9ad7d, body: 0x9c7f55, rough: .34 },
   };
-  const grainMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: .3, clearcoat: .5, clearcoatRoughness: .3 });
+  const grainMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: .26, clearcoat: .6, clearcoatRoughness: .22, sheen: .35, sheenRoughness: .5, sheenColor: new THREE.Color(0xfff4e2), envMapIntensity: 1.3 });
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe9e2d4, roughness: .8 });
   const noriMats = {
     nori: new THREE.MeshStandardMaterial({ color: 0x1b241a, roughness: .55, metalness: .05 }),
     soia: new THREE.MeshStandardMaterial({ color: 0xe6a7ae, roughness: .5 }),
     oro: new THREE.MeshStandardMaterial({ color: 0xe1bb4f, roughness: .45 }),
   };
-  const glossy = (map, extra = {}) => new THREE.MeshPhysicalMaterial({ map, bumpMap: map, bumpScale: .6, roughness: .36, clearcoat: .55, clearcoatRoughness: .22, ...extra });
+  const glossy = (map, extra = {}) => new THREE.MeshPhysicalMaterial({ map, bumpMap: map, bumpScale: .5, roughness: .3, clearcoat: .75, clearcoatRoughness: .14, sheen: .3, sheenRoughness: .35, sheenColor: new THREE.Color(0xffe6d8), envMapIntensity: 1.5, ...extra });
   const FISH = {
-    tonno: glossy(texTuna()),
+    tonno: glossy(texTuna(), { sheenColor: new THREE.Color(0xd08a70), sheen: .2 }),
     salmone: glossy(texSalmon()),
     ricciola: glossy(texRicciola()),
     wagyu: glossy(load("img/tex-wagyu.jpg"), { roughness: .4, clearcoat: .4 }),
@@ -485,7 +508,7 @@ export function createRollScene(container) {
   /* ---------------- build from selection ---------------- */
   let last = {};
   const anims = [];
-  function popIn(obj, delay = 0) { obj.scale.setScalar(.001); anims.push({ obj, t0: performance.now() + delay, dur: 650 }); }
+  function popIn(obj, delay = 0) { obj.scale.setScalar(.001); anims.push({ obj, t0: performance.now() + delay, dur: 820 }); }
   function clear(g) { while (g.children.length) { const c = g.children.pop(); c.traverse(o => { if (o.geometry && o.geometry !== grainGeo && o.geometry !== leafGeo && o.geometry !== flakeGeo && o.geometry !== sesameGeo) o.geometry.dispose(); }); } }
 
   function update(sel) {
@@ -544,14 +567,13 @@ export function createRollScene(container) {
     if (!running) return;
     const now = performance.now(), dt = Math.min(clock.getDelta(), .05);
     // idle sway when untouched
-    if (!dragging && now - lastInput > 2500 && !serving) { tAz = -.22 + Math.sin(now / 5200) * .2; needs = true; }
-    const k = 1 - Math.pow(.0025, dt);
+    if (!dragging && now - lastInput > 2500 && !serving) { tAz = -.22 + Math.sin(now / 6500) * .16; tEl = .28 + Math.sin(now / 9000) * .03; needs = true; }
+    const k = 1 - Math.pow(.012, dt);
     az += (tAz - az) * k; el += (tEl - el) * k; dist += (tDist - dist) * k;
     if (Math.abs(tAz - az) > 1e-4 || Math.abs(tEl - el) > 1e-4 || Math.abs(tDist - dist) > 1e-3) needs = true;
     for (let i = anims.length - 1; i >= 0; i--) { const a = anims[i], t = (now - a.t0) / a.dur; if (t < 0) { needs = true; continue; }
-      const e = t >= 1 ? 1 : 1 - Math.pow(1 - t, 3) * Math.cos(t * 4) * (1 - t); a.obj.scale.setScalar(Math.max(.001, e)); if (t >= 1) anims.splice(i, 1); needs = true; }
+      const c1 = 1.15, c3 = c1 + 1, e = t >= 1 ? 1 : 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); a.obj.scale.setScalar(Math.max(.001, e)); if (t >= 1) anims.splice(i, 1); needs = true; }
     const idle = !dragging && !anims.length && Math.abs(tDist - dist) < .01;
-    if (needs && idle && now - (frame.lastDraw || 0) < 33) { requestAnimationFrame(frame); return; }
     if (needs) { frame.lastDraw = now;
       camera.position.set(target.x + Math.sin(az) * Math.cos(el) * dist, target.y + Math.sin(el) * dist, target.z + Math.cos(az) * Math.cos(el) * dist);
       camera.lookAt(target); renderer.render(scene, camera); needs = false;
