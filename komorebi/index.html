@@ -45,6 +45,9 @@ nav a.hl{color:var(--gold-2)}
 .book{font-size:10.5px;letter-spacing:.26em;text-transform:uppercase;border:1px solid var(--line-2);padding:12px 22px;transition:all .4s}
 .book:hover{border-color:var(--gold);color:var(--gold-2)}
 @media (max-width:980px){nav{display:none}}
+@media (max-width:520px){.brand .kanji{display:none}.brand .word{font-size:20px;letter-spacing:.36em}.book{padding:10px 14px}}
+.board{scroll-margin-top:84px}
+#builder{scroll-margin-top:60px}
 
 /* ---------- hero ---------- */
 .hero{position:relative;height:100svh;min-height:620px;overflow:hidden}
@@ -188,8 +191,11 @@ nav a.hl{color:var(--gold-2)}
 .namefield::placeholder{color:#4f4a41;font-style:italic}
 
 .preview{position:relative}
-.board{position:relative;width:100%;max-width:600px;margin:0 auto;aspect-ratio:1;overflow:hidden;background:#140f0a}
+.board{position:relative;width:100%;max-width:640px;margin:0 auto;aspect-ratio:1/.94;overflow:hidden;background:#140f0a}
 .board svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.board.is3d svg{visibility:hidden}
+.board .hint3d{position:absolute;right:16px;bottom:14px;z-index:3;font-size:9.5px;letter-spacing:.22em;text-transform:uppercase;color:rgba(241,235,222,.5);pointer-events:none;display:none}
+.board.is3d .hint3d{display:block}
 .board .caption{position:absolute;left:18px;bottom:16px;z-index:3;font-size:9.5px;letter-spacing:.26em;text-transform:uppercase;color:rgba(241,235,222,.6)}
 .board .caption b{color:var(--gold-2);font-weight:400}
 .fadein{animation:fi .7s cubic-bezier(.2,.8,.2,1)}
@@ -400,6 +406,7 @@ html{overflow-x:hidden}
     <div id="panel"></div>
     <div class="preview">
       <div class="board" id="board">
+        <div id="three" style="position:absolute;inset:0;z-index:2"></div>
         <svg viewBox="0 0 600 600" id="svg" aria-label="Anteprima del roll">
           <defs>
             <filter id="ceramic" x="0" y="0" width="100%" height="100%">
@@ -472,7 +479,8 @@ html{overflow-x:hidden}
             </g>
           </g>
         </svg>
-        <div class="caption" id="caption">Anteprima · <b>vista dall'alto</b></div>
+        <div class="hint3d">Trascina per ruotare</div>
+        <div class="caption" id="caption">Anteprima · <b>3D</b></div>
       </div>
       <div class="rollname" id="rollname"></div>
       <div class="recap" id="recap"></div>
@@ -615,6 +623,7 @@ function drape(cx,cy,r1,r2,a0,a1,s){ // band along the rim between radii r1..r2,
   const pts=out.concat(inn);return "M"+pts.map(p=>p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" L")+"Z";
 }
 function drawRoll(){
+  if(window.roll3d){try{window.roll3d.update(state.sel)}catch(e){console.error(e)}}
   const s=state.sel, body=$("rollBody");
   const any=Object.keys(s).length>0;
   $("empty").style.display=s.riso?"none":"";
@@ -735,7 +744,7 @@ function renderStep(){
 let served=false;
 function serve(){
   if(served)return;served=true;$("next").disabled=true;
-  const p=$("piece");p.classList.remove("serve");void p.getBBox();p.classList.add("serve");
+  const p=$("piece");p.classList.remove("serve");void p.getBBox();p.classList.add("serve");if(window.roll3d)window.roll3d.serve();
   $("caption").innerHTML="Pronto · <b>inviato allo chef</b>";
   setTimeout(()=>$("kitchen").classList.add("on"),1100);
   setTimeout(()=>{$("kitchen").classList.remove("on");openVoucher()},4400);
@@ -747,7 +756,7 @@ function openVoucher(){
   let k=0;const iv=setInterval(()=>{petal();if(++k>80)clearInterval(iv)},90);
 }
 function petal(){const p=document.createElement("div");p.className="petal";p.style.left=Math.random()*100+"vw";p.style.setProperty("--dx",(Math.random()*200-100)+"px");p.style.setProperty("--r",(Math.random()*720-360)+"deg");p.style.animationDuration=(4+Math.random()*4)+"s";document.body.appendChild(p);setTimeout(()=>p.remove(),9000)}
-$("closeV").onclick=()=>{$("reveal").classList.remove("on");served=false};
+$("closeV").onclick=()=>{$("reveal").classList.remove("on");served=false;if(window.roll3d)window.roll3d.reset()};
 
 /* ---- page polish ---- */
 const hdr=$("hdr");
@@ -757,6 +766,17 @@ const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.targ
 document.querySelectorAll(".reveal-up").forEach(e=>io.observe(e));
 
 renderStep();drawRoll();renderRecap();
+</script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module">
+import { createRollScene } from "./roll3d.js";
+try{
+  const c=document.createElement("canvas");
+  if(!(c.getContext("webgl2")||c.getContext("webgl")))throw new Error("no webgl");
+  window.roll3d=createRollScene(document.getElementById("three"));
+  document.getElementById("board").classList.add("is3d");
+  window.roll3d.update(state.sel);
+}catch(e){console.warn("3D non disponibile, uso l'anteprima 2D",e);}
 </script>
 </body>
 </html>
