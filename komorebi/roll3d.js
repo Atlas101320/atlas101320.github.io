@@ -202,14 +202,15 @@ export function createRollScene(container) {
   // lights: warm low sun from the left like the window light in the photos
   const hemi = new THREE.HemisphereLight(0xfff1dc, 0x2a1a10, 0.35); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffd6a4, 2.4);
-  sun.position.set(-6, 7.5, 4.5); sun.castShadow = true;
+  sun.position.set(-6, 7.5, 4.5); sun.castShadow = false;
   sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -6; sun.shadow.camera.right = 6; sun.shadow.camera.top = 6; sun.shadow.camera.bottom = -6;
   sun.shadow.camera.near = 1; sun.shadow.camera.far = 25; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4;
   scene.add(sun);
   const rim = new THREE.DirectionalLight(0xbfd4ff, 0.6); rim.position.set(5, 4, -6); scene.add(rim);
   const front = new THREE.PointLight(0xffe6c8, 5, 14, 2); front.position.set(1.5, 3.2, 6); scene.add(front);
   // overhead spot: a soft pool of light on the plate, like a restaurant pendant
-  const spot = new THREE.SpotLight(0xffe2b8, 120, 18, .42, .95, 1.6); spot.position.set(-1.2, 9, 3); spot.target.position.set(0, .5, 0); scene.add(spot, spot.target);
+  const spot = new THREE.SpotLight(0xffe2b8, 120, 18, .42, .95, 1.6); spot.position.set(-2.2, 9, 4.2); spot.target.position.set(0, .5, 0); scene.add(spot, spot.target);
+  spot.castShadow = true; spot.shadow.mapSize.set(2048, 2048); spot.shadow.camera.near = 3; spot.shadow.camera.far = 16; spot.shadow.bias = -0.00025; spot.shadow.normalBias = .015; spot.shadow.radius = 5;
   // low kicker from behind-right gives the rice its sparkle and edges the fish
   const kick = new THREE.SpotLight(0xfff2e0, 40, 14, .5, .8, 1.5); kick.position.set(5, 2.4, -5); kick.target.position.set(0, .8, 0); scene.add(kick, kick.target);
 
@@ -237,7 +238,11 @@ export function createRollScene(container) {
     plateGeo.computeVertexNormals();
   }
   const bump = texPlateBump(); bump.colorSpace = THREE.NoColorSpace; bump.wrapS = bump.wrapT = THREE.RepeatWrapping; bump.repeat.set(3, 3);
-  const plateMat = new THREE.MeshPhysicalMaterial({ color: 0xe2ddd3, roughness: .34, clearcoat: .55, clearcoatRoughness: .25, bumpMap: bump, bumpScale: 1.2, side: THREE.DoubleSide });
+  const speck = (() => { const n = makeNoise(33); const r = mulberry(5); return canvasTex(1024, 1024, (g, w, h) => {
+      g.fillStyle = "#f1ede5"; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 2600; i++) { const x = r() * w, y = r() * h, s2 = .4 + r() * 1.6; g.fillStyle = `rgba(${60 + r() * 40},${48 + r() * 30},${40 + r() * 20},${.25 + r() * .5})`; g.beginPath(); g.arc(x, y, s2, 0, 7); g.fill(); }
+      const gr = g.createRadialGradient(w / 2, h / 2, w * .1, w / 2, h / 2, w * .5); gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(1, "rgba(200,190,175,.25)"); g.fillStyle = gr; g.fillRect(0, 0, w, h); }); })();
+  const plateMat = new THREE.MeshPhysicalMaterial({ map: speck, color: 0xe8e3da, roughness: .34, clearcoat: .55, clearcoatRoughness: .25, bumpMap: bump, bumpScale: 1.2, side: THREE.DoubleSide });
   const plate = new THREE.Mesh(plateGeo, plateMat); plate.receiveShadow = true; plate.castShadow = true; scene.add(plate);
   // planar UVs for the bump on the lathe
   { const p = plateGeo.attributes.position, uv = plateGeo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 10 + .5, p.getZ(i) / 10 + .5); uv.needsUpdate = true; }
@@ -268,8 +273,12 @@ export function createRollScene(container) {
   };
   const grainMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: .26, clearcoat: .6, clearcoatRoughness: .22, sheen: .35, sheenRoughness: .5, sheenColor: new THREE.Color(0xfff4e2), envMapIntensity: 1.3 });
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0xe9e2d4, roughness: .8 });
+  const noriTex = (() => { const n = makeNoise(25); return pixels(512, 512, (u, v) => {
+      const f = fbm(n, u * 40, v * 40, 3), sp = fbm(n, u * 140, v * 140, 2) > .72 ? .5 : 0;
+      const c = mixc([10, 16, 12], [26, 38, 26], f); return mixc(c, [48, 66, 42], sp * .6); }); })();
+  noriTex.wrapS = noriTex.wrapT = THREE.RepeatWrapping;
   const noriMats = {
-    nori: new THREE.MeshStandardMaterial({ color: 0x1b241a, roughness: .55, metalness: .05 }),
+    nori: new THREE.MeshPhysicalMaterial({ map: noriTex, bumpMap: noriTex, bumpScale: 2, roughness: .48, sheen: .5, sheenColor: new THREE.Color(0x48604a), clearcoat: .2 }),
     soia: new THREE.MeshStandardMaterial({ color: 0xe6a7ae, roughness: .5 }),
     oro: new THREE.MeshStandardMaterial({ color: 0xe1bb4f, roughness: .45 }),
   };
@@ -291,46 +300,53 @@ export function createRollScene(container) {
   const sideOf = { tonno: 0x5a0f12, salmone: 0xd9693a, ricciola: 0xd9b4a4, wagyu: 0xc55a5a, scottato: 0xd9864f, avocado: 0x9fc05a, cetriolo: 0xcfe0a8, asparago: 0x8db357, mango: 0xf2a630 };
 
   /* ---- grains (instanced) ---- */
-  const grainGeo = new THREE.SphereGeometry(1, 8, 6);
+  const grainGeo = new THREE.CapsuleGeometry(1, 1.4, 3, 8); grainGeo.rotateZ(Math.PI / 2);
   const tmpM = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), P = new THREE.Vector3();
   function grainMatrix(pos, normal, tangentAngle, rnd) {
-    // tangent basis around normal
     const up = Math.abs(normal.y) < .9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
     const t1 = new THREE.Vector3().crossVectors(up, normal).normalize(), t2 = new THREE.Vector3().crossVectors(normal, t1);
     X.copy(t1).multiplyScalar(Math.cos(tangentAngle)).addScaledVector(t2, Math.sin(tangentAngle)).normalize();
     Z.crossVectors(X, normal).normalize(); Y.copy(normal);
-    const len = .072 + rnd() * .022, w = .034 + rnd() * .008, h = .026 + rnd() * .008;
+    // capsule is 3.4 long, 2 wide: scale to a short-grain Japanese rice grain
+    const len = .041 + rnd() * .009, w = .03 + rnd() * .005, h = .024 + rnd() * .005;
     tmpM.makeBasis(X.multiplyScalar(len), Y.multiplyScalar(h), Z.multiplyScalar(w)); tmpM.setPosition(pos); return tmpM.clone();
   }
   function buildGrains(seed, filled) {
-    const rnd = mulberry(seed), mats = [];
+    const rnd = mulberry(seed), mats = [], ao = [];
     const tilt = () => (rnd() - .5) * .7;
-    // outer wall
-    for (let i = 0; i < 1500; i++) {
-      const a = rnd() * Math.PI * 2, z = (rnd() - .5) * L * .98, r = R + (rnd() - .3) * .035;
+    // outer wall: two layers, the lower one darker (light can't reach the crevices)
+    for (let i = 0; i < 1650; i++) {
+      const a = rnd() * Math.PI * 2, z = (rnd() - .5) * L * .985, d = rnd(), r = R - .012 + d * .045;
       P.set(Math.cos(a) * r, Math.sin(a) * r, z);
       const n = new THREE.Vector3(Math.cos(a), Math.sin(a), tilt() * .5).normalize();
       mats.push(grainMatrix(P.clone(), n, rnd() * Math.PI, rnd));
+      const edge = 1 - Math.pow(Math.abs(z) / (L / 2), 8) * .25; // slightly darker at the cut edges
+      ao.push((.5 + .5 * Math.pow(d, .7)) * edge);
     }
-    // cut face annulus (rice outside the nori)
-    for (let i = 0; i < 640; i++) {
-      const a = rnd() * Math.PI * 2, r = Math.sqrt(mix((NORI_R + .085) ** 2, (R + .015) ** 2, rnd()));
-      P.set(Math.cos(a) * r, Math.sin(a) * r, FRONT + .012 + rnd() * .02);
+    // cut face, outside the nori
+    for (let i = 0; i < 720; i++) {
+      const a = rnd() * Math.PI * 2, rr = Math.sqrt(mix((NORI_R + .075) ** 2, (R + .012) ** 2, rnd())), d = rnd();
+      P.set(Math.cos(a) * rr, Math.sin(a) * rr, FRONT + .004 + d * .026);
       const n = new THREE.Vector3(tilt() * .4, tilt() * .4, 1).normalize();
       mats.push(grainMatrix(P.clone(), n, rnd() * Math.PI, rnd));
+      const nearNori = clamp01((rr - NORI_R - .06) / .1);
+      ao.push((.52 + .48 * d) * (.78 + .22 * nearNori));
     }
-    // inside the nori, skipping where fillings sit
-    for (let i = 0; i < 900 && mats.length < 3200; i++) {
-      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * (NORI_R - .075);
-      const x = Math.cos(a) * r, y = Math.sin(a) * r;
+    // inside the nori, skipping the fillings; darker where they meet
+    for (let i = 0; i < 1000 && mats.length < 3600; i++) {
+      const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * (NORI_R - .065), d = rnd();
+      const x = Math.cos(a) * rr, y = Math.sin(a) * rr;
       if (filled && filled(x, y)) continue;
-      P.set(x, y, FRONT + .01 + rnd() * .015);
+      P.set(x, y, FRONT + .004 + d * .022);
       const n = new THREE.Vector3(tilt() * .4, tilt() * .4, 1).normalize();
       mats.push(grainMatrix(P.clone(), n, rnd() * Math.PI, rnd));
+      let occ = 1; if (filled) { for (const [ox, oy] of [[.06, 0], [-.06, 0], [0, .06], [0, -.06]]) if (filled(x + ox, y + oy)) occ -= .1; }
+      const nearNori = clamp01((NORI_R - .06 - rr) / .1);
+      ao.push((.52 + .48 * d) * occ * (.8 + .2 * nearNori));
     }
     const im = new THREE.InstancedMesh(grainGeo, grainMat, mats.length);
     const col = new THREE.Color();
-    mats.forEach((m, i) => { im.setMatrixAt(i, m); const k = .88 + rnd() * .12; im.setColorAt(i, col.setRGB(k, k, k * .985)); });
+    mats.forEach((m, i) => { im.setMatrixAt(i, m); const k = ao[i] * (.92 + rnd() * .08); im.setColorAt(i, col.setRGB(k, k * .995, k * .975)); });
     im.castShadow = true; im.receiveShadow = true; im.instanceMatrix.needsUpdate = true;
     return im;
   }
@@ -421,11 +437,15 @@ export function createRollScene(container) {
     return out;
   }
   const leafShape = (() => { const s = new THREE.Shape(); s.moveTo(0, 0); s.bezierCurveTo(.05, .02, .07, .09, 0, .14); s.bezierCurveTo(-.07, .09, -.05, .02, 0, 0); return s; })();
-  const leafGeo = new THREE.ShapeGeometry(leafShape, 8);
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x5f8f3c, roughness: .45, side: THREE.DoubleSide });
+  const leafGeo = fitUV(new THREE.ShapeGeometry(leafShape, 8));
+  const leafTex = pixels(128, 192, (u, v) => { const mid = Math.pow(1 - Math.min(1, Math.abs(u - .5) * 14), 3) * .5; const edge = Math.pow(Math.abs(u - .5) * 2, 4) * .4;
+    return mixc(mixc([104, 158, 70], [70, 120, 50], v * .6 + edge), [180, 214, 140], mid); });
+  const leafMat = new THREE.MeshStandardMaterial({ map: leafTex, color: 0xffffff, roughness: .4, side: THREE.DoubleSide });
   const stemMat = new THREE.MeshStandardMaterial({ color: 0x8a2f3a, roughness: .5 });
-  const flakeGeo = new THREE.BoxGeometry(1, 1, 1);
-  const truffleMat = new THREE.MeshStandardMaterial({ color: 0x2a1d16, roughness: .85 });
+  const flakeGeo = new THREE.IcosahedronGeometry(1, 1);
+  const truffleTex = (() => { const n = makeNoise(41); return pixels(256, 256, (u, v) => { const vein = Math.pow(1 - Math.abs(Math.sin((fbm(n, u * 6, v * 6) * 3 + u * 4) * Math.PI)), 12);
+      return mixc(mixc([34, 24, 18], [58, 42, 30], fbm(n, u * 20, v * 20)), [196, 176, 150], vein * .8); }); })();
+  const truffleMat = new THREE.MeshStandardMaterial({ map: truffleTex, bumpMap: truffleTex, bumpScale: 1.5, roughness: .75 });
   const sesameGeo = new THREE.SphereGeometry(1, 8, 6);
   const sesameMatW = new THREE.MeshStandardMaterial({ color: 0xf1e4c4, roughness: .5 });
   const sesameMatB = new THREE.MeshStandardMaterial({ color: 0x1b1813, roughness: .45 });
@@ -445,8 +465,8 @@ export function createRollScene(container) {
       const items = scatterOnTop(260, seed, null, .75), im = new THREE.InstancedMesh(flakeGeo, truffleMat, items.length), col = new THREE.Color();
       items.forEach((it, i) => { const r = it.rnd; const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(r() * 3, r() * 3, r() * 3));
         const h = .02 + Math.pow(r(), 2) * .1; const p = it.p.clone().addScaledVector(it.n, h);
-        tmpM.compose(p, q, new THREE.Vector3(.05 + r() * .05, .006 + r() * .006, .03 + r() * .04)); im.setMatrixAt(i, tmpM);
-        const k = .55 + r() * .7; im.setColorAt(i, col.setRGB(k * .16, k * .11, k * .08)); });
+        tmpM.compose(p, q, new THREE.Vector3(.045 + r() * .045, .0045 + r() * .004, .03 + r() * .035)); im.setMatrixAt(i, tmpM);
+        const k = .75 + r() * .5; im.setColorAt(i, col.setRGB(k, k, k)); });
       im.castShadow = true; g.add(im);
     } else if (kind === "germogli") {
       const rnd = mulberry(seed), leaves = new THREE.InstancedMesh(leafGeo, leafMat, 64), stems = new THREE.InstancedMesh(new THREE.CylinderGeometry(.005, .006, 1, 5), stemMat, 32), col = new THREE.Color();
@@ -459,7 +479,7 @@ export function createRollScene(container) {
         for (let k = 0; k < 2; k++) {
           const lq = new THREE.Quaternion().setFromEuler(new THREE.Euler(-.6 - rnd() * .6, (k ? 1 : -1) * (.6 + rnd()), rnd() * .4));
           const sc = .9 + rnd() * .7; tmpM.compose(tip, lq, new THREE.Vector3(sc, sc, sc)); leaves.setMatrixAt(i * 2 + k, tmpM);
-          const t = .8 + rnd() * .35; leaves.setColorAt(i * 2 + k, col.setRGB(.37 * t, .56 * t, .24 * t));
+          const t = .8 + rnd() * .3; leaves.setColorAt(i * 2 + k, col.setRGB(t, t, t));
         }
       }
       leaves.castShadow = stems.castShadow = true; g.add(stems, leaves);
@@ -476,15 +496,25 @@ export function createRollScene(container) {
 
   /* ---- sauces ---- */
   const sauceMat = c => new THREE.MeshPhysicalMaterial({ color: c, roughness: .12, clearcoat: 1, clearcoatRoughness: .05 });
-  function buildPieceSauce(kind, seed) {
-    const g = new THREE.Group(), rnd = mulberry(seed);
+  const beadGeo = new THREE.SphereGeometry(1, 14, 10);
+  const kissGeo = (() => { const pr = []; for (let i = 0; i <= 24; i++) { const t = i / 24; const r = .085 * Math.sin(Math.min(1, t * 1.15) * Math.PI / 2) * (1 - Math.pow(t, 3) * .0); const y = .1 * (1 - t) + .02 * Math.pow(1 - t, 6); pr.push(new THREE.Vector2(.085 * Math.pow(t, .55), .11 * Math.pow(1 - t, 1.6) + (t > .97 ? 0 : 0))); } return new THREE.LatheGeometry(pr, 32); })();
+  function buildPieceSauce(kind, seed, lift) {
+    const g = new THREE.Group(), rnd = mulberry(seed); g.userData.lift = lift;
     if (kind === "kabayaki" || kind === "spicy") {
-      const pts = []; for (let i = 0; i <= 12; i++) { const t = i / 12, a = Math.PI / 2 + (t - .5) * 2.2; const z = Math.sin(t * Math.PI * 3) * .3; const r = R + .1; pts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, z)); }
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 80, kind === "spicy" ? .045 : .04, 12), sauceMat(kind === "spicy" ? 0xe0743c : 0x3d1a08));
-      tube.scale.set(1, 1, 1); tube.castShadow = true; g.add(tube);
+      const topR = R + (g.userData.lift || .07);
+      const pts = []; for (let i = 0; i <= 16; i++) { const t = i / 16, a = Math.PI / 2 + (t - .5) * 2.3; const z = Math.sin(t * Math.PI * 3.2 + seed) * .3; pts.push(new THREE.Vector3(Math.cos(a), Math.sin(a), z)); }
+      const curve = new THREE.CatmullRomCurve3(pts), N = 260, base = kind === "spicy" ? .034 : .03;
+      const im = new THREE.InstancedMesh(beadGeo, sauceMat(kind === "spicy" ? 0xd9682f : 0x341505), N), nz = makeNoise(seed);
+      for (let i = 0; i < N; i++) { const t = i / (N - 1), p = curve.getPoint(t); const a = Math.atan2(p.y, p.x);
+        const taper = Math.min(1, t * 9, (1 - t) * 9), rad = base * (.55 + .45 * taper) * (.85 + fbm(nz, t * 12, 0) * .3);
+        const pos = new THREE.Vector3(Math.cos(a) * (topR + rad * .35), Math.sin(a) * (topR + rad * .35), p.z);
+        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.cos(a), Math.sin(a), 0));
+        tmpM.compose(pos, q, new THREE.Vector3(rad, rad * .55, rad)); im.setMatrixAt(i, tmpM); }
+      im.castShadow = true; g.add(im);
     } else if (kind === "tartufo") {
-      for (let i = 0; i < 3; i++) { const a = Math.PI / 2 + (i - 1) * .55, r = R + .13; const d = new THREE.Mesh(new THREE.SphereGeometry(.07, 20, 14), sauceMat(0xefe2c4)); d.scale.set(1, .7, 1);
-        d.position.set(Math.cos(a) * r, Math.sin(a) * r, (rnd() - .5) * .3); d.castShadow = true; g.add(d); }
+      // piped dots with the little peak a pastry bag leaves
+      for (let i = 0; i < 3; i++) { const a = Math.PI / 2 + (i - 1) * .55, r = R + (g.userData.lift || .07); const d = new THREE.Mesh(kissGeo, sauceMat(0xf0e4c8));
+        d.position.set(Math.cos(a) * r, Math.sin(a) * r, (rnd() - .5) * .3); d.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(Math.cos(a), Math.sin(a), 0)); d.rotateY(rnd() * 6); d.castShadow = true; g.add(d); }
     }
     return g;
   }
@@ -497,7 +527,7 @@ export function createRollScene(container) {
         const pts = []; const n = 64; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, k = s * (1 + (fbm(nz, Math.cos(a) * 1.2 + j * 3, Math.sin(a) * 1.2) - .5) * .5); pts.push(new THREE.Vector2(Math.cos(a) * k * 2.6, Math.sin(a) * k)); }
         const sh = new THREE.Shape(pts); const m = new THREE.Mesh(new THREE.ShapeGeometry(sh, 4), oil); m.rotation.x = -Math.PI / 2; m.rotation.z = rot; m.position.set(x, .004, z); m.receiveShadow = true; g.add(m);
       });
-      for (let i = 0; i < 16; i++) { const a = rnd() * Math.PI * 2, r = 2.4 + rnd() * 1.4; const d = new THREE.Mesh(new THREE.SphereGeometry(.035 + rnd() * .05, 20, 10), sauceMat(0x3a0d07)); d.scale.y = .22; d.position.set(Math.cos(a) * r * 1.05, .01, Math.sin(a) * r * .72); g.add(d); }
+      for (let i = 0; i < 16; i++) { const a = rnd() * Math.PI * 2, r = 2.4 + rnd() * 1.4; const d = new THREE.Mesh(beadGeo, sauceMat(0x3a0d07)); const rs = .035 + rnd() * .05; d.scale.set(rs * (1 + rnd() * .3), rs * .22, rs); d.position.set(Math.cos(a) * r * 1.05, .01, Math.sin(a) * r * .72); g.add(d); }
     } else if (kind === "kabayaki" || kind === "spicy") {
       const c = kind === "spicy" ? 0xe0743c : 0x3d1a08;
       for (let i = 0; i < 7; i++) { const a = rnd() * Math.PI * 2, r = 2.6 + rnd() * 1.2; const d = new THREE.Mesh(new THREE.SphereGeometry(.05 + rnd() * .06, 18, 10), sauceMat(c)); d.scale.y = .35; d.position.set(Math.cos(a) * r * 1.05, .01, Math.sin(a) * r * .72); g.add(d); }
@@ -509,7 +539,7 @@ export function createRollScene(container) {
   let last = {};
   const anims = [];
   function popIn(obj, delay = 0) { obj.scale.setScalar(.001); anims.push({ obj, t0: performance.now() + delay, dur: 820 }); }
-  function clear(g) { while (g.children.length) { const c = g.children.pop(); c.traverse(o => { if (o.geometry && o.geometry !== grainGeo && o.geometry !== leafGeo && o.geometry !== flakeGeo && o.geometry !== sesameGeo) o.geometry.dispose(); }); } }
+  function clear(g) { while (g.children.length) { const c = g.children.pop(); c.traverse(o => { if (o.geometry && o.geometry !== grainGeo && o.geometry !== leafGeo && o.geometry !== flakeGeo && o.geometry !== sesameGeo && o.geometry !== beadGeo && o.geometry !== kissGeo) o.geometry.dispose(); }); } }
 
   function update(sel) {
     const key = k => JSON.stringify(sel[k] || null), changed = k => key(k) !== last[k];
@@ -525,7 +555,7 @@ export function createRollScene(container) {
       if (fillChanged) { clear(s.grains); s.grains.add(buildGrains(seed, filledTest(sel))); }
       if (changed("alga")) {
         clear(s.nori);
-        if (sel.alga) { const ring = new THREE.Mesh(new THREE.RingGeometry(NORI_R - .05, NORI_R + .06, 128, 1), noriMats[sel.alga]); ring.position.z = FRONT + .004; ring.receiveShadow = true;
+        if (sel.alga) { const ring = new THREE.Mesh(new THREE.RingGeometry(NORI_R - .03, NORI_R + .035, 128, 1), noriMats[sel.alga]); ring.position.z = FRONT + .004; ring.receiveShadow = true;
           // nori sheet edge visible inside the cut: thin tube with slight waviness
           const pts = []; const rr = mulberry(seed); for (let k = 0; k <= 64; k++) { const a = k / 64 * Math.PI * 2, r = NORI_R + Math.sin(a * 5 + seed) * .012 + (rr() - .5) * .01; pts.push(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, FRONT + .022)); }
           const edge = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 160, .016, 6, true), noriMats[sel.alga]);
@@ -539,7 +569,7 @@ export function createRollScene(container) {
         vegLayout(sel.verdure || []).forEach(v => { const m = vegMesh(v.id); m.position.x += v.x; m.position.y += v.y; m.position.z = FRONT - .002; s.fill.add(m); });
       }
       if (changed("copertura")) { clear(s.top); if (sel.copertura) { const t = buildTopping(sel.copertura, seed + 3); s.top.add(t); popIn(t, i * 110); } }
-      if (changed("salsa")) { clear(s.sauce); if (sel.salsa) { const t = buildPieceSauce(sel.salsa, seed + 5); s.sauce.add(t); popIn(t, i * 110); } }
+      if (changed("salsa") || changed("copertura")) { clear(s.sauce); if (sel.salsa) { const t = buildPieceSauce(sel.salsa, seed + 5, (sel.copertura === "scottato" || sel.copertura === "tonno") ? .135 : sel.copertura === "sesamo" ? .05 : .035); s.sauce.add(t); popIn(t, i * 110); } }
     });
     if (changed("salsa")) { clear(plateDeco); if (sel.salsa) { const p = buildPlateSauce(sel.salsa); plateDeco.add(p); popIn(p, 200); } }
     ["riso", "alga", "cuore", "verdure", "copertura", "salsa"].forEach(k => last[k] = key(k)); last.grains = true;
